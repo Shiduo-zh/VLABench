@@ -5,16 +5,23 @@ from VLABench.utils.utils import euler_to_quaternion, expand_mask
 from VLABench.utils.depth2cloud import rotMatList2NPRotMat, quat2Mat, posRotMat2Mat, PointCloudGenerator
 
 class LM4ManipDMEnv(composer.Environment):
-    def __init__(self, reset_wait_step=10, **kwargs):
+    def __init__(self, reset_wait_step=10, require_pcd=True, **kwargs):
         super().__init__(**kwargs)
         self.timestep = 0
         self.reset_wait_step = reset_wait_step
         self.n_distractor = kwargs.get("n_distractor", 0)
+        self.require_pcd = require_pcd
         self.render_options = dict(
             height=480,
             width=480,
         )
-        self.register_pcd_generator()
+        self.pcd_generator = None
+        # Dummy PCD when require_pcd=False: one far point so collision checks see no overlap
+        class _DummyPcd:
+            points = np.array([[1e6, 1e6, 1e6]], dtype=np.float64)
+        self._dummy_pcd = _DummyPcd() if not require_pcd else None
+        if require_pcd:
+            self.register_pcd_generator()
         
     def reset(self):
         self.timestep = 0
@@ -26,7 +33,8 @@ class LM4ManipDMEnv(composer.Environment):
         self.reset_gravity_and_fluid(self.physics)
         for _ in range(self.reset_wait_step):
             self.step()
-        self.register_pcd_generator()
+        if self.require_pcd:
+            self.register_pcd_generator()
         return timestep
         
     def render(self, **kwargs):
@@ -135,8 +143,8 @@ class LM4ManipDMEnv(composer.Environment):
         observation["robot_mask"] = np.where((observation["segmentation"][..., 0] <= 72)&(observation["segmentation"][..., 0] > 0), 0, 1).astype(np.uint8)
         observation["instrinsic"] = np.array(instrinsic_matrixs)
         observation["extrinsic"] = np.array(extrinsic_matrixs)
-        self.pcd_generator.physics = self.physics
-        if require_pcd:
+        if require_pcd and self.pcd_generator is not None:
+            self.pcd_generator.physics = self.physics
             observation["masked_point_cloud"] = self.pcd_generator.generate_pcd_from_rgbd(target_id=list(range(self.physics.model.ncam - 1)), 
                                                                                             rgb=multi_view_rgb,
                                                                                             depth=multi_view_depth,
@@ -144,6 +152,9 @@ class LM4ManipDMEnv(composer.Environment):
             observation["point_cloud"] = self.pcd_generator.generate_pcd_from_rgbd(target_id=list(range(self.physics.model.ncam - 1)),
                                                                                     rgb=multi_view_rgb,
                                                                                     depth=multi_view_depth)
+        else:
+            observation["masked_point_cloud"] = self._dummy_pcd
+            observation["point_cloud"] = self._dummy_pcd
         observation["ee_state"] = self.robot.get_ee_state(self.physics)
         observation["grasped_obj_name"] = self.get_grasped_entity()
         observation.update(self.task.task_observables)
@@ -189,7 +200,9 @@ class LM4ManipDMEnv(composer.Environment):
         self._hooks.refresh_entity_hooks()
         return super()._reset_attempt()
 
-    def get_obstacle_pcd(self): 
+    def get_obstacle_pcd(self):
+        if self.pcd_generator is None:
+            return self._dummy_pcd
         multi_view_rgb, multi_view_depth, multi_view_seg = [], [], []
         for cam in range(self.physics.model.ncam):
             multi_view_rgb.append(self.render(camera_id=cam, **self.render_options))

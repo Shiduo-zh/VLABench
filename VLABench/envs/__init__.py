@@ -19,6 +19,7 @@ def load_env(task,
              reset_wait_step=10, 
              episode_config=None, 
              random_init=False,
+             require_pcd=True,
              **kwargs):
     """
     load environment with given config
@@ -50,6 +51,6 @@ def load_env(task,
         # forbid random initialization if given episode config
         random_init = False 
     task = register.load_task(task)(task, robot, episode_config=episode_config, random_init=random_init, **kwargs)
-    env = LM4ManipDMEnv(task=task, time_limit=time_limit, reset_wait_step=reset_wait_step)
+    env = LM4ManipDMEnv(task=task, time_limit=time_limit, reset_wait_step=reset_wait_step, require_pcd=require_pcd)
     env.reset()
     return env

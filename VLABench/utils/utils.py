@@ -116,14 +116,26 @@ def pcd_has_overlap(pcd1, pcd2, voxel_size=0.05):
     
     return iou
 
+def _is_dummy_pcd(env_pcd):
+    """True if env uses dummy PCD (no real point cloud); avoids calling open3d gripper_pcd which can segfault."""
+    pts = np.asarray(env_pcd.points)
+    return len(pts) == 1 and np.allclose(pts.ravel(), [1e6, 1e6, 1e6])
+
+
 def find_keypoint_and_prepare_grasp(env, entity, prior_euler, std=0, max_retry=100, specific_keypoint_id=0, move_vector=None):
     """
     sample a keypoint and confirm the validation of it and its prepare point
     return the valid grasp keypoint, prepare point and the quaternion of the gripper
     """
     keypoints = entity.get_grasped_keypoints(env.physics)
-    valid = False
     env_pcd = env.get_observation()["masked_point_cloud"]
+    if _is_dummy_pcd(env_pcd):
+        # Skip collision check and open3d gripper_pcd to avoid segfault when PCD is disabled
+        keypoint = keypoints[specific_keypoint_id] if specific_keypoint_id is not None else keypoints[0]
+        key_quat = euler_to_quaternion(*prior_euler[0])
+        prepare_point = keypoint + np.array([0, -0.1, 0])
+        return keypoint, prepare_point, key_quat
+    valid = False
     retry = 0
     while not valid:
         if specific_keypoint_id is not None:

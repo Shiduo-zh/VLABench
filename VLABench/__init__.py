@@ -19,7 +19,7 @@ if is_windows:
     os.environ.setdefault(env_var_name, package_root)
 elif is_linux:
     logging.info("Detect Linux, add LM4root as environment variable: ", package_root)
-    os.environ[env_var_name] =  package_root
+    os.environ.setdefault(env_var_name, package_root)
 elif is_mac:
     logging.info("Detect Linux, add LM4root as environment variable: ", package_root)
     os.environ.setdefault(env_var_name, package_root)
