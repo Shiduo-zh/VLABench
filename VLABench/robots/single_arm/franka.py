@@ -66,6 +66,14 @@ class Franka(SingleArm):
             else: physics.bind(self.mjcf_model.find("joint", f"finger_joint{i - 6}")).qpos = qpos
         physics.data.ctrl = self.default_qpos
     
+    def compute_move_vector(self, target_pos, target_quat):
+        center = np.asarray(target_pos)
+        rot_matrix = quaternion_to_matrix(np.asarray(target_quat))
+        move_point = np.array([np.array([0, 0, 0]), np.array([0, 0, 0.1])])
+        move_point = np.dot(rot_matrix, move_point.T).T + center
+        move_vector = normalize(move_point[1] - move_point[0])
+        return move_vector
+
     def gripper_pcd(self, target_pos=None, target_quat=None, color=None):
         """
         get abstract&simple gripper point cloud for collision detection

@@ -133,7 +133,10 @@ def find_keypoint_and_prepare_grasp(env, entity, prior_euler, std=0, max_retry=1
         # Skip collision check and open3d gripper_pcd to avoid segfault when PCD is disabled
         keypoint = keypoints[specific_keypoint_id] if specific_keypoint_id is not None else keypoints[0]
         key_quat = euler_to_quaternion(*prior_euler[0])
-        prepare_point = keypoint + np.array([0, -0.1, 0])
+        gripper_forward_vector = env.robot.compute_move_vector(keypoint, key_quat)
+        if move_vector is None: move_vector = gripper_forward_vector
+        distance = -0.1
+        prepare_point = keypoint + move_vector * distance
         return keypoint, prepare_point, key_quat
     valid = False
     retry = 0
